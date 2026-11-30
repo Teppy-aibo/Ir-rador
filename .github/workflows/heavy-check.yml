@@ -9,12 +9,12 @@ on:
       check:
         description: "検証"
         type: choice
-        options: [week_flow, bnf_stage, kyokumen_bt, linkage, channel_break, flag_break, lunch_squeeze, ema_touch, close_buy, prime_list]
+        options: [week_flow, bnf_stage, kyokumen_bt, linkage, channel_break, flag_break, lunch_squeeze, ema_touch, close_buy, prime_list, weekday_cycle]
         default: week_flow
       universe:
         description: "対象"
         type: choice
-        options: [AI半導体, 大型108, プライム]
+        options: [AI半導体, 大型108, プライム, 指数]
         default: AI半導体
 
 permissions:
