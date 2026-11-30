@@ -33,12 +33,14 @@ def weekday_table(b: pd.DataFrame) -> pd.DataFrame:
     d["cc"] = d["close"].pct_change() * 100
     d["gap"] = (d["open"] / d["close"].shift() - 1) * 100
     d["oc"] = (d["close"] / d["open"] - 1) * 100
-    d["wd"] = d.index.weekday
+    d["wd"] = d.index.dayofweek
     d["era"] = (d.index.year // 10 * 10).astype(str) + "年代"
     rows = []
     for era, g in [("全期間", d)] + list(d.groupby("era")):
         for w in range(5):
             x = g[g["wd"] == w]
+            if len(x) < 5:
+                continue
             rows.append(dict(期間=era, 曜日=WD[w], 日数=len(x), 前日比平均=round(x["cc"].mean(), 3), t値=tstat(x["cc"]),
                              上げ率=round((x["cc"] > 0).mean() * 100), 夜の窓=round(x["gap"].mean(), 3),
                              場中=round(x["oc"].mean(), 3)))
@@ -48,7 +50,7 @@ def weekday_table(b: pd.DataFrame) -> pd.DataFrame:
 def cycle_table(b: pd.DataFrame) -> pd.DataFrame:
     d = b.copy()
     d["wk"] = d.index.to_period("W-SUN")
-    d["wd"] = d.index.weekday
+    d["wd"] = d.index.dayofweek
     weeks = []
     for wk, g in d.groupby("wk"):
         g = g.set_index("wd")
@@ -82,7 +84,7 @@ def cycle_table(b: pd.DataFrame) -> pd.DataFrame:
 def dca_table(b: pd.DataFrame, years: int) -> pd.DataFrame:
     d = b[b.index >= b.index.max() - pd.DateOffset(years=years)].copy()
     d["wk"] = d.index.to_period("W-SUN")
-    d["wd"] = d.index.weekday
+    d["wd"] = d.index.dayofweek
     rows = []
     for px in ("close", "open"):
         res = {}
