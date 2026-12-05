@@ -29,6 +29,8 @@ from week_flow import UNIV, download, prime_codes
 COST = 0.1
 AI8 = ["6857", "8035", "6920", "6146", "4062", "285A", "5801", "5803"]
 OUTS: list[str] = []
+DIAG: dict = {}
+DROP0 = os.environ.get("DROP0", "1") == "1"
 
 
 def out(s: str = "") -> None:
@@ -95,6 +97,10 @@ def dl5m(codes: list[str]) -> dict[str, pd.DataFrame]:
             b["d"] = idx.strftime("%Y%m%d")
             b["t"] = idx.strftime("%H:%M")
             b = b[(b["t"] >= "09:00") & (b["t"] <= "15:30")].reset_index(drop=True)
+            DIAG.setdefault("open0", []).append(float(((b.t == "09:00") & (b.v == 0)).sum() / max((b.t == "09:00").sum(), 1)))
+            DIAG.setdefault("last", []).extend(b.groupby("d").t.max().tolist())
+            if DROP0:
+                b = b[b.v > 0].reset_index(drop=True)  # 出来高0の足（寄り前の気配・引け前の板寄せ待ち）は値段が付いていないので除く
             b["ma25"] = b["c"].rolling(25).mean()
             b["ma5"] = b["c"].rolling(5).mean()
             res[s[:-2]] = b
@@ -330,7 +336,7 @@ def k18(d5: dict[str, pd.DataFrame], codes: list[str], label: str) -> None:
             h0, l0 = g.iloc[0].h, g.iloc[0].l
             lim = h0 - 0.1 * (h0 - l0)
             stop = h0 * 1.002
-            win = g[(g.t >= "09:05") & (g.t < "09:30")]
+            win = g.iloc[1:][g.iloc[1:].t < "09:30"]
             hit = win[win.h >= lim]
             oc = -(g.iloc[-1].c / o0 - 1) * 100 - COST
             if hit.empty or lim <= l0 or stop <= lim:
@@ -590,6 +596,9 @@ def main() -> None:
         big = sorted(set(UNIV["大型108"]) | set(AI8))
         d5 = dl5m(big)
         ds = sorted({d for b in d5.values() for d in b.d.unique()})
+        if DIAG:
+            out(f"出来高0の足を除く={DROP0}。9:00の足が出来高0だった割合の平均 {np.mean(DIAG['open0']) * 100:.0f}%。"
+                f" 1日の最後の足の時刻: {pd.Series(DIAG['last']).value_counts().head(4).to_dict()}")
         out(f"5分足 {len(d5)}銘柄・{ds[0]}〜{ds[-1]}・{len(ds)}日")
         for f in (lambda: k11(d5), lambda: close15(d5, AI8, "AI半導体8"), lambda: close15(d5, big, "大型108"),
                   lambda: k17(d5, AI8, "AI半導体8"), lambda: k17(d5, big, "大型108"), lambda: k18(d5, big, "大型108＋AI半導体"),
