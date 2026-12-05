@@ -246,6 +246,10 @@ def main() -> None:
     b3 = {c: to3m(b) for c, b in b1.items()}
     days = sorted({d for b in b3.values() for d in b.d.unique()})
     out(f"1分足 {len(b1)}銘柄・{days[0]}〜{days[-1]}・{len(days)}日（3分足に組み直し）")
+    # 寄りの足があるかの確認（R2・R5の回数が少ないため）
+    for c, b in list(b3.items())[:6]:
+        first = b.groupby("d").t.apply(lambda x: ",".join(sorted(x)[:4]))
+        out(f"確認 {c}: 1分足の最初の時刻 {sorted(set(b1[c].groupby(b1[c].index.date).apply(lambda x: x.index[0].strftime('%H:%M'))))[:5]} / 3分足の最初の4本 {first.iloc[:3].tolist()}")
     run_rules(b3)
     time_slots(b1, b3)
     p = os.environ.get("GITHUB_STEP_SUMMARY")
