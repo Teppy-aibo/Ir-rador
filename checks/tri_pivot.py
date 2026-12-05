@@ -113,7 +113,7 @@ def scan_day(g: pd.DataFrame, thr_day: np.ndarray):
                     res[name] = ((ex - c[j]) * side - COST / 100 * c[j]) / risk
                     res[name + "%"] = (ex / c[j] - 1) * 100 * side - COST
                 before = c[start] - g.o.iloc[0] if start > 0 else 0.0
-                ev.append(dict(d=g.d.iloc[0], 形=t[start], 入り=t[j], 向き=side, 損切り幅=risk / c[j] * 100,
+                ev.append(dict(d=g.d.iloc[0], 形=t[start], 入り=t[j], 向き=side, 損切り幅=risk / c[j] * 100, j=j, start=start, stop=stop, entry=c[j],
                                同じ向き=(np.sign(before) == side) if before != 0 else None,
                                寄りから=start <= 2, 後場=t[j] >= "12:30", **res))
                 used_until = j + 12
