@@ -110,6 +110,15 @@ def main() -> None:
     fmt = lambda r: f"{r.code}({r.三角の割合:.2f}%・値幅{r.値幅:.1f}%・{r.代金億:.0f}億)"
     out("\n多い10銘柄: " + ", ".join(fmt(r) for r in top.head(10).itertuples()))
     out("少ない10銘柄: " + ", ".join(fmt(r) for r in top.tail(10).itertuples()))
+    sel = ev[(ev.代金億 >= 100) & (ev.値幅 >= 2.0)].sort_values("三角の割合", ascending=False)
+    table("代金100億以上・1日の値幅2%以上の銘柄（三角の多い順）", [
+        {"code": r.code, "三角%": round(r.三角の割合, 2), "前半%": round(r.前半, 2), "後半%": round(r.後半, 2),
+         "値幅%": round(r.値幅, 2), "代金億": round(r.代金億), "日経相関": round(r.日経相関, 2),
+         "抜けの向きに60分%": round(r.抜けの向きに60分, 3)} for r in sel.itertuples()])
+    m = ev[ev.code == "8801"]
+    if not m.empty:
+        r = m.iloc[0]
+        out(f"三井不動産8801: 三角{r.三角の割合:.2f}%（順位 {int((ev.三角の割合 > r.三角の割合).sum()) + 1}/{len(ev)}）・前半{r.前半:.2f}/後半{r.後半:.2f}・値幅{r.値幅:.2f}%・代金{r.代金億:.0f}億・日経相関{r.日経相関:.2f}・抜けの向きに60分{r.抜けの向きに60分:+.3f}%")
     out("AI半導体8: " + ", ".join(fmt(r) for r in ev[ev.code.isin(AI8)].sort_values("三角の割合", ascending=False).itertuples()))
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
