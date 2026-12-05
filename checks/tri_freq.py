@@ -1,6 +1,6 @@
 """三角ができやすい銘柄とそうでない銘柄の違い（12/5 ユーザーの問い）。heavy-check から手動で動かす。
 
-5分足60日・大型108＋AI半導体。三角の判定は strong_side.py と同じ（直近12本の高値・安値に直線、上は下向き・下は上向き・狭まる・最後の幅0.6%以上）。
+5分足60日・大型108＋AI半導体。三角の判定は strong_side.py と同じ（直近12本の高値・安値に直線、上は下向き・下は上向き・狭まる・最後の幅がその日の5分足1本の値幅の中央値の2倍以上＝銘柄の揺れに合わせる）。
 銘柄ごとに: 三角の割合（判定できた位置のうち三角だった割合）、その三角が12本以内に抜けた割合と、抜けた向きに60分でどれだけ進んだか。
 並べる性質: 1日の値幅%、5分足1本の動き%、売買代金（億/日）、呼値÷株価（値段の刻みの粗さ）、日経平均との相関（5分ごとの騰落）。
 銘柄の性質か偶然かを見るため、前半30日と後半30日で三角の割合の順位がそろうか（順位相関）も出す。
@@ -32,6 +32,7 @@ def scan(g: pd.DataFrame):
     n = tri = brk = 0
     moves = []
     h, l, c = g.h.to_numpy(), g.l.to_numpy(), g.c.to_numpy()
+    unit = float(np.median((h - l) / c))  # その日の5分足1本の値幅（中央値）。幅の下限は銘柄の揺れに合わせる
     x = np.arange(W)
     k = W
     while k < len(g) - 1:
@@ -40,7 +41,7 @@ def scan(g: pd.DataFrame):
         up, lo = su * W + iu, sl * W + il
         mid = (up + lo) / 2
         n += 1
-        if su <= 0.0002 * mid and sl >= -0.0002 * mid and (up - lo) < (iu - il) and (up - lo) / mid >= 0.006:
+        if su <= 0.0002 * mid and sl >= -0.0002 * mid and (up - lo) < (iu - il) and (up - lo) / mid >= 2 * unit:
             tri += 1
             for j in range(k, min(k + 12, len(g))):
                 upj, loj = su * (W + j - k) + iu, sl * (W + j - k) + il
@@ -102,7 +103,7 @@ def main() -> None:
     cols = ["値幅", "足の動き", "代金億", "呼値比", "日経相関", "抜けた割合", "抜けの向きに60分"]
     sp = ev[["三角の割合"] + cols].rank().corr().loc["三角の割合", cols]
     table("三角の割合と各性質の順位相関（+なら多いほど三角ができやすい）", [{"性質": k, "順位相関": round(v, 2)} for k, v in sp.items()])
-    q = pd.qcut(ev.三角の割合, 4, labels=["少ない25%", "やや少ない", "やや多い", "多い25%"])
+    q = pd.qcut(ev.三角の割合.rank(method="first"), 4, labels=["少ない25%", "やや少ない", "やや多い", "多い25%"])
     g = ev.groupby(q, observed=True)[["三角の割合"] + cols].mean().round(3)
     table("三角の割合で4組に分けた平均", [{"組": i, **r} for i, r in g.iterrows()])
     top = ev.sort_values("三角の割合", ascending=False)
