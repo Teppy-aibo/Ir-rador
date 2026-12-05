@@ -41,7 +41,7 @@ def scan(g: pd.DataFrame):
         up, lo = su * W + iu, sl * W + il
         mid = (up + lo) / 2
         n += 1
-        if su <= 0.0002 * mid and sl >= -0.0002 * mid and (up - lo) < (iu - il) and (up - lo) / mid >= 2 * unit:
+        if su <= 0.0002 * mid and sl >= -0.0002 * mid and (up - lo) < 0.7 * (iu - il) and (up - lo) / mid >= 1 * unit:
             tri += 1
             for j in range(k, min(k + 12, len(g))):
                 upj, loj = su * (W + j - k) + iu, sl * (W + j - k) + il
@@ -98,7 +98,7 @@ def main() -> None:
     ev = pd.DataFrame(rows)
     rk = ev[["前半", "後半"]].rank()
     out(f"\n## 三角ができやすい銘柄（{len(ev)}銘柄・5分足60日・12本の三角）")
-    out(f"三角の割合の平均 {ev.三角の割合.mean():.1f}%（最小 {ev.三角の割合.min():.1f}%・最大 {ev.三角の割合.max():.1f}%）")
+    out(f"三角の割合の平均 {ev.三角の割合.mean():.2f}%（最小 {ev.三角の割合.min():.2f}%・最大 {ev.三角の割合.max():.2f}%）")
     out(f"前半30日と後半30日の順位相関 {rk.corr().iloc[0, 1]:.2f}（1に近いほど銘柄の性質、0なら偶然）")
     cols = ["値幅", "足の動き", "代金億", "呼値比", "日経相関", "抜けた割合", "抜けの向きに60分"]
     sp = ev[["三角の割合"] + cols].rank().corr().loc["三角の割合", cols]
@@ -107,7 +107,7 @@ def main() -> None:
     g = ev.groupby(q, observed=True)[["三角の割合"] + cols].mean().round(3)
     table("三角の割合で4組に分けた平均", [{"組": i, **r} for i, r in g.iterrows()])
     top = ev.sort_values("三角の割合", ascending=False)
-    fmt = lambda r: f"{r.code}({r.三角の割合:.1f}%・値幅{r.値幅:.1f}%・{r.代金億:.0f}億)"
+    fmt = lambda r: f"{r.code}({r.三角の割合:.2f}%・値幅{r.値幅:.1f}%・{r.代金億:.0f}億)"
     out("\n多い10銘柄: " + ", ".join(fmt(r) for r in top.head(10).itertuples()))
     out("少ない10銘柄: " + ", ".join(fmt(r) for r in top.tail(10).itertuples()))
     out("AI半導体8: " + ", ".join(fmt(r) for r in ev[ev.code.isin(AI8)].sort_values("三角の割合", ascending=False).itertuples()))
