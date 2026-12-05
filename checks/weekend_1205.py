@@ -104,7 +104,7 @@ def dl5m(codes: list[str]) -> dict[str, pd.DataFrame]:
 
 
 def days_of(b: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    return {d: g for d, g in b.groupby("d") if len(g) >= 50}
+    return {d: g for d, g in b.groupby("d") if len(g) >= 40}
 
 
 def stop_trade(bars: pd.DataFrame, side: str, entry: float, stop: float, start: int = 0):
@@ -144,6 +144,7 @@ def oco(bars: pd.DataFrame, hi: float, lo: float):
 
 
 def k11(d5: dict[str, pd.DataFrame]) -> None:
+    out("日数（銘柄ごと）: " + ", ".join(f"{c}:{len(days_of(d5[c]))}" for c in AI8 if c in d5))
     out("\n## 型11の判定の5項目（AI半導体8・5分足60日・逆指値を5分足で再現・往復0.1%込み）")
     rows = []
     for code in AI8:
@@ -153,7 +154,7 @@ def k11(d5: dict[str, pd.DataFrame]) -> None:
         for d, g in days_of(b).items():
             sp = lambda a, z: g[(g.t >= a) & (g.t < z)]
             am, box, early = sp("09:00", "10:00"), sp("11:00", "11:30"), sp("09:10", "10:00")
-            if len(am) < 12 or len(box) < 6:
+            if len(am) < 10 or len(box) < 5:
                 continue
             hi, lo = box.h.max(), box.l.min()
             amw = am.h.max() - am.l.min()
@@ -166,11 +167,11 @@ def k11(d5: dict[str, pd.DataFrame]) -> None:
             at = lambda t: g[g.t < t].iloc[-1].c if (g.t < t).any() else np.nan
             # 朝の箱（9:00と9:05の足）のOCO、9:10から、手じまい大引け
             mb = sp("09:00", "09:10")
-            side_m, R_m = oco(g[g.t >= "09:10"], mb.h.max(), mb.l.min()) if len(mb) == 2 else (None, np.nan)
+            side_m, R_m = oco(g[g.t >= "09:10"], mb.h.max(), mb.l.min()) if len(mb) >= 1 else (None, np.nan)
             rows.append(dict(d=d, code=code, box_ok=box_ok, ma_ok=ma_ok, vol_ok=vol_ok, side=side, R=R,
                              am=(at("11:30") / o0 - 1) * 100, m930=(at("09:30") / o0 - 1) * 100, m1000=(at("10:00") / o0 - 1) * 100,
                              oc=(g.iloc[-1].c / o0 - 1) * 100, gap=np.nan, side_m=side_m, R_m=R_m,
-                             mb_w=(mb.h.max() / mb.l.min() - 1) * 100 if len(mb) == 2 else np.nan))
+                             mb_w=(mb.h.max() / mb.l.min() - 1) * 100 if len(mb) >= 1 else np.nan))
     ev = pd.DataFrame(rows)
     if ev.empty:
         out("データなし")
@@ -333,10 +334,11 @@ def k18(d5: dict[str, pd.DataFrame], codes: list[str], label: str) -> None:
             hit = win[win.h >= lim]
             oc = -(g.iloc[-1].c / o0 - 1) * 100 - COST
             if hit.empty or lim <= l0 or stop <= lim:
-                rows.append(dict(d=keys[j], code=code, gap=gap, R=np.nan, R10=np.nan, oc=oc, filled=False))
+                rows.append(dict(d=keys[j], code=code, gap=gap, R=np.nan, R10=np.nan, oc=oc, filled=False, pct=np.nan, pct10=np.nan, risk=np.nan))
                 continue
             i = hit.index[0]
             entry = max(lim, b.loc[i].o)
+            stop = max(stop, entry * 1.005)
             r1 = stop - entry
             if r1 <= 0:
                 continue
@@ -347,16 +349,19 @@ def k18(d5: dict[str, pd.DataFrame], codes: list[str], label: str) -> None:
                 ex = stop_trade(rest, "売り", entry, stop)
                 ex10 = stop_trade(rest[rest.t < "10:00"], "売り", entry, stop) if (rest.t < "10:00").any() else entry
             c = COST / 100 * entry / r1
-            rows.append(dict(d=keys[j], code=code, gap=gap, R=(entry - ex) / r1 - c, R10=(entry - ex10) / r1 - c, oc=oc, filled=True))
+            rows.append(dict(d=keys[j], code=code, gap=gap, R=(entry - ex) / r1 - c, R10=(entry - ex10) / r1 - c, oc=oc, filled=True,
+                             pct=(1 - ex / entry) * 100 - COST, pct10=(1 - ex10 / entry) * 100 - COST, risk=r1 / entry * 100))
     ev = pd.DataFrame(rows)
     if ev.empty:
         out("該当なし")
         return
     f = ev[ev.filled]
     big = f[f.gap <= -5]
+    out(f"損切り幅の中央値 {f.risk.median():.2f}%（最低0.5%）")
     out(f"窓-3%以下 {len(ev)}件・{ev.d.nunique()}日、指値が9:30までに約定 {len(f)}件（{len(f) / len(ev) * 100:.0f}%）")
     table("型18（売り指値=寄りの足の高値−幅の1割、損切り=高値+0.2%、9:30までに届かなければ取消）",
           [st("約定分→大引け", f.R, f.d), st("約定分→10:00", f.R10, f.d), st("窓-5%以下だけ→大引け", big.R, big.d),
+           st("約定分→大引け（%）", f.pct, f.d, "%"), st("約定分→10:00（%）", f.pct10, f.d, "%"), st("窓-5%以下→大引け（%）", big.pct, big.d, "%"),
            st("比べる用: 窓-3%以下を寄りで売り→大引け（%）", ev.oc, ev.d, "%")])
 
 
@@ -541,6 +546,10 @@ def tsmom() -> None:
     syms = [f"{c}.T" for c in range(1617, 1634)] + ["1306.T"]
     data = download(syms, "max")
     px = pd.DataFrame({s: d.close for s, d in data.items() if s != "1306.T"}).sort_index()
+    dr = px.pct_change()
+    bad = dr.abs() > 0.2  # 分割・併合の飛びを0にする
+    out(f"分割の飛びとして消した日数: {int(bad.sum().sum())}")
+    px = (1 + dr.mask(bad, 0).fillna(0)).cumprod().where(px.notna())
     if px.empty:
         out("取れず")
         return
@@ -576,7 +585,7 @@ def main() -> None:
     ap.add_argument("--universe", default="")
     ap.add_argument("--parts", default="5m,daily")
     a = ap.parse_args()
-    parts = a.parts.split(",")
+    parts = a.parts.split(",") if a.universe != "AI半導体" else ["5m", "tsmom"]
     if "5m" in parts:
         big = sorted(set(UNIV["大型108"]) | set(AI8))
         d5 = dl5m(big)
@@ -591,6 +600,8 @@ def main() -> None:
                 import traceback
                 out(f"エラー: {e}")
                 traceback.print_exc()
+    if "tsmom" in parts:
+        tsmom()
     if "daily" in parts:
         for f in (e023, tsmom, gapbuy):
             try:
