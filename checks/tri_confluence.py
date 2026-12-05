@@ -128,6 +128,34 @@ def main() -> None:
               ("同じ向き＋太い足が起点", ev[S & T]), ("4つ全部", ev[S & L & O & T]),
               ("25本線＋1分足（地合い問わず）", ev[L & O]), ("条件なしで1分足も抜け", ev[O]), ("25本線だけ", ev[L])]
     table("5分足の三角の抜けに乗った成績（R、往復0.1%込み）", [row(n, x) for n, x in groups if len(x)])
+
+    # 12/6 ユーザー「ボックスの日は地合いがコロコロ変わる。三角は変化がほどほどの日の方が効く」→日の型で分ける
+    mday = mkt.groupby(level=0)
+    m_close = mday.last().abs()
+    m_rng = mday.max() - mday.min()
+    own = {}
+    for code, b in b5.items():
+        for d, g in b.groupby("d"):
+            own[(code, d)] = (abs(g.c.iloc[-1] / g.o.iloc[0] - 1) * 100, (g.h.max() / g.l.min() - 1) * 100)
+    ev["日経_寄引"] = ev.d.map(m_close)
+    ev["日経_幅"] = ev.d.map(m_rng)
+    ev["自_寄引"] = [own.get((c, d), (np.nan, np.nan))[0] for c, d in zip(ev.code, ev.d)]
+    ev["自_幅"] = [own.get((c, d), (np.nan, np.nan))[1] for c, d in zip(ev.code, ev.d)]
+    ev["今_幅"] = ev.m.abs()
+    out("\n日の型（後から見た分け方）: 大型平均の寄り→引けの大きさ、銘柄自身の1日の値幅で3つに分ける")
+    for col, name in (("日経_寄引", "大型平均の寄り→引け"), ("日経_幅", "大型平均の場中の振れ幅"), ("自_幅", "銘柄自身の1日の値幅（高値÷安値）"), ("自_寄引", "銘柄自身の寄り→引け")):
+        q = pd.qcut(ev[col].rank(method="first"), 3, labels=["小さい日", "ほどほどの日", "大きい日"])
+        rr = []
+        for lab in ["小さい日", "ほどほどの日", "大きい日"]:
+            x = ev[q == lab]
+            r = row(f"{lab}（{ev[col][q == lab].min():.2f}〜{ev[col][q == lab].max():.2f}%）", x)
+            xs = x[x.同じ地合い]
+            r["同じ向きだけ60分R"] = round(xs["60分"].mean(), 3) if len(xs) else None
+            r["3つ重ね 回数/60分R"] = f"{int((x.同じ地合い & x.線 & x.一分).sum())}/{round(x[x.同じ地合い & x.線 & x.一分]['60分'].mean(), 3) if (x.同じ地合い & x.線 & x.一分).any() else ''}"
+            rr.append(r)
+        table(f"日の型: {name}", rr)
+    q = pd.cut(ev.今_幅, [-1, 0.3, 1.0, 99], labels=["入る時点で大型平均±0.3%未満", "±0.3〜1.0%（ほどほど）", "±1.0%超"])
+    table("その場でわかる版: 入る時点の大型平均の寄りからの動き", [row(str(lab), ev[q == lab]) for lab in q.cat.categories if (q == lab).any()])
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
         with open(p, "a") as fh:
