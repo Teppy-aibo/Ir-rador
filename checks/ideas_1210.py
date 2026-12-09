@@ -1,4 +1,4 @@
-"""12/10 案1・案4の試算（Yahoo 5分足60日・AI半導体8と大型108・往復0.1%込み）。heavy-check から手動で動かす。
+"""12/10 案1・案4の試算（Yahoo 5分足60日・AI半導体8と大型108・手数料なし）。heavy-check から手動で動かす。
 案1 後場寄り「その銘柄だけの窓」の逆張り: 12:30の始値が11時台の箱の外、同じ向きに0.2%以上窓を開けた銘柄が2割未満
      → 12:35の始値で窓と逆に入る。損切り=12:30の足の高値（売り）/安値（買い）。利確=前引けの値。なければ大引け。
 案4 後場寄りの大きい窓が地合いとそろう: 12:30の始値が箱の外・前引けから1%以上・同じ向きの窓の銘柄が5割以上
@@ -12,8 +12,10 @@ import os
 import numpy as np
 import pandas as pd
 
+COST = 0.0  # 12/10 ユーザー「手数料なくしていいから」
+
 from week_flow import UNIV
-from weekend_1205 import AI8, COST, OUTS, days_of, dl5m, out, st, table
+from weekend_1205 import AI8, OUTS, days_of, dl5m, out, st, table
 
 
 def trade(bars, side, entry, stop, tgt=None):
