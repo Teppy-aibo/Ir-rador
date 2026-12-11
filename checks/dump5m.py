@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from weekend_1205 import dl5m
 
-CODES = ["8801", "1306"]
+CODES = ["1306", "6857", "8035", "6920", "6146", "4062", "285A", "5801", "5803", "9984"]
 
 
 def main() -> None:
