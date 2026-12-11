@@ -37,7 +37,7 @@ def signals(c: pd.Series) -> dict[str, pd.Series]:
     g = {k: v for k, v in c.groupby(wk)}; ks = sorted(g)
     for j in range(1, len(ks)):
         cur, prev = g[ks[j]], g[ks[j - 1]]
-        tue = cur[cur.index.dayofweek <= 1]; wed = cur[cur.index.dayofweek == 2]
+        tue = cur[cur.index.day_of_week <= 1]; wed = cur[cur.index.day_of_week == 2]
         if len(tue) and len(wed):
             mt[wed.index[0]] = (tue.iloc[-1] / prev.iloc[-1] - 1) * 100
     return {"S1 1日-4%以下": r1 <= -4, "S3 月火-2〜-4%": (mt <= -2) & (mt > -4), "S4 20日-12%以下": r20 <= -12}
