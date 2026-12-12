@@ -15,7 +15,7 @@ import pandas as pd
 
 from swing_verify import idx, signals
 
-START = pd.Timestamp("2025-01-01")  # TEST
+START = pd.Timestamp("2026-12-14")
 HOLD, STOP, COST = 20, 8.0, 0.1
 
 
