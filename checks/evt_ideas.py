@@ -83,7 +83,7 @@ def main() -> None:
                 e = min(t + 21, n - 1)
                 fr = (c[e] / o[t] - 1) * 100 - COST
                 bm = (nkc_b[e] / nko_b[t] - 1) * 100 if np.isfinite(nkc_b[e] * nko_b[t]) else np.nan
-                monthly.setdefault(b.index[t], []).append((s_, xil, qr / ql if ql and ql > 0 else np.nan, fr - bm))
+                monthly.setdefault(b.index[t], []).append((s_, xil, qr / ql if ql and ql > 0 else np.nan, fr - bm, np.nanstd(rr), np.nanmean(rr[-120:]) - 0))
 
             def rec(key, hold, sign=1):
                 e = t + hold
@@ -120,19 +120,35 @@ def main() -> None:
         y = x.groupby(x.index.year).agg(["size", "mean"])
         out(f"{nm[k]} 日経比・年別: " + ", ".join(f"{i}:{int(r_['size'])}回{r_['mean']:+.2f}" for i, r_ in y.iterrows()))
     # E3・E4 月ごと
-    rows = []; res = {k: ([], []) for k in ("E3細", "E3太", "E4宝くじ", "E4逆", "全部")}
+    ov = []
+    rows = []; res = {k: ([], []) for k in ("E3細", "E3太", "E4宝くじ", "E4逆", "全部", "荒い10", "6か月強い10", "宝くじ−全部", "宝くじ−荒い10", "荒さをそろえた宝くじ")}
     for d, lst in sorted(monthly.items()):
-        df = pd.DataFrame(lst, columns=["code", "xiL", "asym", "rel"]).dropna()
+        df = pd.DataFrame(lst, columns=["code", "xiL", "asym", "rel", "vol", "mom"]).dropna()
         if len(df) < 40:
             continue
         a = df.sort_values("xiL"); b2 = df.sort_values("asym")
-        for key, part in (("E3細", a.head(10)), ("E3太", a.tail(10)), ("E4逆", b2.head(10)), ("E4宝くじ", b2.tail(10)), ("全部", df)):
+        vv = df.sort_values("vol"); mm = df.sort_values("mom")
+        # 荒さをそろえる: 荒さで5つに分け、それぞれの中で左右差が上位2銘柄
+        df["vq"] = pd.qcut(df.vol, 5, labels=False, duplicates="drop")
+        neu = df.sort_values("asym").groupby("vq").tail(2)
+        for key, part in (("E3細", a.head(10)), ("E3太", a.tail(10)), ("E4逆", b2.head(10)), ("E4宝くじ", b2.tail(10)), ("全部", df),
+                          ("荒い10", vv.tail(10)), ("6か月強い10", mm.tail(10)), ("荒さをそろえた宝くじ", neu)):
             res[key][0].append(part.rel.mean()); res[key][1].append(d)
+        res["宝くじ−全部"][0].append(b2.tail(10).rel.mean() - df.rel.mean()); res["宝くじ−全部"][1].append(d)
+        res["宝くじ−荒い10"][0].append(b2.tail(10).rel.mean() - vv.tail(10).rel.mean()); res["宝くじ−荒い10"][1].append(d)
+        ov.append(len(set(b2.tail(10).code) & set(vv.tail(10).code)))
     nm2 = {"E3細": "E3 下の裾が一番細い10銘柄（日経比・1か月）", "E3太": "E3 下の裾が一番太い10銘柄", "E4宝くじ": "E4 上に太い宝くじ型10銘柄",
-           "E4逆": "E4 下に太い10銘柄（宝くじ型の逆）", "全部": "比べる相手: 全部の銘柄"}
+           "E4逆": "E4 下に太い10銘柄（宝くじ型の逆）", "全部": "比べる相手: 全部の銘柄", "荒い10": "値動きが一番荒い10銘柄",
+           "6か月強い10": "6か月の上げが一番大きい10銘柄", "宝くじ−全部": "宝くじ型 − 全部（差）", "宝くじ−荒い10": "宝くじ型 − 荒い10（差）",
+           "荒さをそろえた宝くじ": "荒さの5グループごとに左右差の上位2銘柄"}
     for k in res:
         rows.append(st(nm2[k], res[k][0], res[k][1], unit="%"))
     table("E3・E4 月ごとの銘柄選び（月の最初の営業日の寄りで買い、21営業日後の引け）", rows)
+    out(f"宝くじ型10と荒い10の重なり 平均{np.mean(ov):.1f}銘柄")
+    for k in ("宝くじ−全部", "宝くじ−荒い10"):
+        x = pd.Series(res[k][0], index=pd.to_datetime(res[k][1]))
+        y = x.groupby(x.index.year).mean()
+        out(f"{nm2[k]} 年別: " + ", ".join(f"{i}:{v:+.2f}" for i, v in y.items()))
     out(f"月ごとの銘柄数 平均{np.mean([len(v) for v in monthly.values()]):.1f}")
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if p:
