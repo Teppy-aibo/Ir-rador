@@ -9,7 +9,7 @@ on:
       check:
         description: "検証"
         type: choice
-        options: [week_flow, bnf_stage, kyokumen_bt, linkage, channel_break, weekend_1205, strong_side, tri_freq, dump5m, three_min, tri_pivot, tri_confluence, trend_day, trend_material, daihakkai, defensive, book_value, k11_verdict, lunch_gap, dump1m, ideas_1210, heatmap_1210, k11_split, ideas_1211, swing_r2, swing_rebound, swing_verify, swing_stop, swing_paper, tsmom]
+        options: [week_flow, bnf_stage, kyokumen_bt, linkage, channel_break, weekend_1205, strong_side, tri_freq, dump5m, three_min, tri_pivot, tri_confluence, trend_day, trend_material, daihakkai, defensive, book_value, k11_verdict, lunch_gap, dump1m, ideas_1210, heatmap_1210, k11_split, ideas_1211, swing_r2, swing_rebound, swing_verify, swing_stop, swing_paper, tsmom, evt_ideas]
         default: week_flow
       universe:
         description: "対象"
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install yfinance pandas numpy requests xlrd openpyxl
+      - run: pip install yfinance pandas numpy requests xlrd openpyxl scipy
       - name: Run
         env:
           PYTHONUNBUFFERED: "1"
