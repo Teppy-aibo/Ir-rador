@@ -9,7 +9,7 @@ on:
       check:
         description: "検証"
         type: choice
-        options: [week_flow, bnf_stage, kyokumen_bt, linkage, channel_break, sector_rotation, sector_drivers]
+        options: [week_flow, bnf_stage, kyokumen_bt, linkage, channel_break, sector_rotation, sector_drivers, theme_rotation]
         default: week_flow
       universe:
         description: "対象"
