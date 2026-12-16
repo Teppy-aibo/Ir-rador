@@ -35,6 +35,15 @@ SECTORS = {
 }
 DRIVERS = [("^TNX", "米10年金利", True), ("CL=F", "原油", False), ("JPY=X", "ドル円", False),
            ("HG=F", "銅", False), ("^SOX", "SOX", False), ("^GSPC", "S&P500", False)]
+# 業種ETFの寄り値は売買が薄く遅れることがあるので、大型株3銘柄ずつの平均でも確かめる（--universe 大型108 で切り替え）
+BASKETS = {
+    "1617": ["2914", "2502", "2802"], "1618": ["1605", "5020", "5019"], "1619": ["1801", "1812", "5201"],
+    "1620": ["4063", "4452", "3407"], "1621": ["4502", "4568", "4519"], "1622": ["7203", "7267", "6902"],
+    "1623": ["5401", "5713", "5802"], "1624": ["6301", "6367", "7011"], "1625": ["6758", "6501", "8035"],
+    "1626": ["9432", "9433", "9984"], "1627": ["9501", "9503", "9531"], "1628": ["9020", "9022", "9101"],
+    "1629": ["8058", "8031", "8001"], "1630": ["9983", "3382", "8267"], "1631": ["8306", "8316", "8411"],
+    "1632": ["8766", "8591", "8604"], "1633": ["8801", "8802", "8830"],
+}
 OUTS = [("gap", "窓"), ("oc", "寄り→引け"), ("post", "その後4日")]
 
 
@@ -48,9 +57,14 @@ def t_of(x: pd.Series) -> float:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--universe", default="")
-    ap.parse_args()
+    a = ap.parse_args()
+    use_stocks = a.universe == "大型108"
     OUT.mkdir(parents=True, exist_ok=True)
-    syms = [f"{c}.T" for c in SECTORS] + [d for d, _, _ in DRIVERS]
+    if use_stocks:
+        members = sorted({m for v in BASKETS.values() for m in v})
+        syms = [f"{m}.T" for m in members] + [d for d, _, _ in DRIVERS]
+    else:
+        syms = [f"{c}.T" for c in SECTORS] + [d for d, _, _ in DRIVERS]
     data = download(syms, "max")
     for s in syms:
         if s not in data:
@@ -58,20 +72,37 @@ def main() -> None:
     miss = [s for s in syms if s not in data]
     if miss:
         print("取れなかった記号:", miss)
-    o = pd.DataFrame({c: data[f"{c}.T"]["open"] for c in SECTORS if f"{c}.T" in data})
-    c = pd.DataFrame({k: data[f"{k}.T"]["close"] for k in SECTORS if f"{k}.T" in data})
-    v = pd.DataFrame({k: data[f"{k}.T"]["volume"] for k in SECTORS if f"{k}.T" in data})
-    start = c.apply(lambda s: s.first_valid_index()).max()
-    o, c, v = o.loc[start:], c.loc[start:], v.loc[start:]
-    traded = v > 0
-    gap = (o / c.shift(1) - 1) * 100
-    oc = (c / o - 1) * 100
-    post = (c.shift(-4) / c - 1) * 100
-    bad = (gap.abs() > 15) | (oc.abs() > 15) | (post.abs() > 30)  # 分割・値の誤り
-    res = {}
-    for name, x in (("gap", gap), ("oc", oc), ("post", post)):
-        x = x.where(traded & ~bad) if name != "post" else x.where(~bad)
-        res[name] = x.sub(x.mean(axis=1), axis=0)
+
+    def frames(codes):
+        ok = [k for k in codes if f"{k}.T" in data]
+        g = lambda col: pd.DataFrame({k: data[f"{k}.T"][col] for k in ok})  # noqa: E731
+        return g("open"), g("close"), g("volume")
+
+    def outcomes(o, c, v):
+        gap = (o / c.shift(1) - 1) * 100
+        oc = (c / o - 1) * 100
+        post = (c.shift(-4) / c - 1) * 100
+        bad = (gap.abs() > 15) | (oc.abs() > 15) | (post.abs() > 30)  # 分割・値の誤り
+        t = v > 0
+        return gap.where(t & ~bad), oc.where(t & ~bad), post.where(~bad)
+
+    if use_stocks:
+        o, c, v = frames(sorted({m for vv in BASKETS.values() for m in vv}))
+        c = c.loc["2009-01-01":]
+        o, v = o.reindex(c.index), v.reindex(c.index)
+        g_, oc_, p_ = outcomes(o, c, v)
+        sec = {}
+        for name, x in (("gap", g_), ("oc", oc_), ("post", p_)):
+            sec[name] = pd.DataFrame({k: x[[m for m in BASKETS[k] if m in x]].mean(axis=1) for k in SECTORS})
+        print("大型株3銘柄ずつの平均で業種を作る:", {SECTORS[k]: BASKETS[k] for k in SECTORS})
+    else:
+        o, c, v = frames(list(SECTORS))
+        start = c.apply(lambda s: s.first_valid_index()).max()
+        o, c, v = o.loc[start:], c.loc[start:], v.loc[start:]
+        g_, oc_, p_ = outcomes(o, c, v)
+        sec = {"gap": g_, "oc": oc_, "post": p_}
+    res = {k: x.sub(x.mean(axis=1), axis=0) for k, x in sec.items()}
+    c = sec["oc"]
     days = c.index
     split = days[len(days) // 2]
     print(f"期間 {days[0].date()}〜{days[-1].date()}、前半/後半の境 {split.date()}")
