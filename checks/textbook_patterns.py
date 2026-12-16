@@ -317,6 +317,29 @@ def ma_signals(b: pd.DataFrame) -> list[tuple[int, str, int]]:
     return out
 
 
+def regimes(b: pd.DataFrame, bench: pd.DataFrame, vix: pd.DataFrame | None) -> dict[str, np.ndarray]:
+    """合図の日（引けで分かる）の局面。地合い=日経ETFが75日線の上か、恐怖=前夜のVIX、RSI=14日の単純平均（アプリと同じ計算）"""
+    c = b["close"]
+    bcl = bench["close"]
+    mkt = (bcl > bcl.rolling(75).mean()).reindex(b.index).ffill()
+    mkt = np.where(mkt.to_numpy(dtype=float) == 1, "上げ地合い", "下げ地合い")
+    d = c.diff()
+    up, dn = d.clip(lower=0).rolling(14).mean(), (-d.clip(upper=0)).rolling(14).mean()
+    rsi = (100 * up / (up + dn)).to_numpy()
+    rsi_l = np.where(rsi >= 70, "RSI70以上", np.where(rsi <= 30, "RSI30以下", "RSI中間"))
+    trend = np.where(c.to_numpy() > c.rolling(75).mean().to_numpy(), "株が75日線の上", "株が75日線の下")
+    if vix is not None:
+        v = vix["close"]
+        prev = v.reindex(v.index.union(b.index)).sort_index().shift(1).ffill().reindex(b.index).to_numpy()  # 同じ日付の米国分は使わない
+        fear = np.where(prev >= 25, "恐怖(VIX25以上)", np.where(prev <= 15, "平穏(VIX15以下)", "VIX中間"))
+    else:
+        fear = np.full(len(b), "VIX不明")
+    return dict(mkt=mkt, fear=fear, rsi=rsi_l, trend=trend)
+
+
+REG: dict[str, np.ndarray] = {}
+
+
 def outcomes(b: pd.DataFrame, bench: pd.DataFrame, sig: list, holds) -> list[dict]:
     o, c = b["open"].to_numpy(), b["close"].to_numpy()
     bo = bench["open"].reindex(b.index).to_numpy()
@@ -332,7 +355,12 @@ def outcomes(b: pd.DataFrame, bench: pd.DataFrame, sig: list, holds) -> list[dic
                 continue
             r = (c[e] / o[t + 1] - 1) * 100
             rb = (bc[e] / bo[t + 1] - 1) * 100
-            rows.append(dict(d=b.index[t + 1], name=name, side=side, hold=hd, r=side * (r - rb) - COST, raw=side * r - COST))
+            if abs(r) > 80 or abs(rb) > 30:  # Yahoo の値の誤り（桁ずれなど）を除く
+                continue
+            row = dict(d=b.index[t + 1], name=name, side=side, hold=hd, r=side * (r - rb) - COST, raw=side * r - COST)
+            for k2, arr in REG.items():
+                row[k2] = arr[t]
+            rows.append(row)
     return rows
 
 
@@ -344,6 +372,59 @@ def baseline(b: pd.DataFrame, bench: pd.DataFrame, holds) -> list[dict]:
     return rows
 
 
+CUTS = [("mkt",), ("fear",), ("rsi",), ("trend",), ("mkt", "rsi"), ("fear", "rsi"), ("mkt", "trend")]
+
+
+def cells(ev: pd.DataFrame, base_ev: pd.DataFrame) -> pd.DataFrame:
+    """形×持つ日数×局面ごとの成績。基準との差は「同じ局面の全部の日」と比べる"""
+    res = []
+    for cut in CUTS:
+        bkey = {}
+        for (side, hd, *vals), g in base_ev.groupby(["side", "hold", *cut]):
+            bkey[(side, hd, *vals)] = g.groupby("d")["r"].mean().mean()
+        for (nm, hd, *vals), g in ev.groupby(["name", "hold", *cut]):
+            if g["d"].nunique() < 30:
+                continue
+            st = stats(g["r"], g["d"])
+            side = int(g["side"].iloc[0])
+            res.append(dict(形=nm, 日数_持つ=hd, 局面="×".join(vals), 日数=st["日数"], 日ごと平均=st["日ごと平均"], 勝率=st["勝率"],
+                            t値=st["t値"], 前半=st["前半"], 後半=st["後半"], 判定=st["判定"],
+                            基準との差=round(st["日ごと平均"] - bkey.get((side, hd, *vals), 0), 3)))
+    return pd.DataFrame(res)
+
+
+def regime_table(ev: pd.DataFrame, uni: str) -> str:
+    holds = ev["hold"].isin([5, 10, 20])
+    base_ev = ev[ev["name"].str.startswith("基準") & holds]
+    pat = ev[~ev["name"].str.startswith("基準") & holds & ~((ev["name"].str.startswith("1 ")) & (ev["hold"] != 20))]
+    tab = cells(pat, base_ev)
+    tab.to_csv(OUT / f"textbook_局面_{uni}.csv", index=False, encoding="utf-8-sig")
+    # 偶然の物差し: 基準（全部の日）を形と同じ数のでたらめな組に分けて同じ表を作る→偶然で何個◎が出るか
+    rng = np.random.default_rng(0)
+    names = pat["name"].unique()
+    fake = base_ev[base_ev["hold"].isin([5, 10, 20])].copy()
+    fake["name"] = rng.choice([f"でたらめ{i}" for i in range(len(names))], len(fake))
+    keep = rng.random(len(fake)) < len(pat) / max(len(fake), 1)
+    fake = fake[keep]
+    flip = rng.choice([1, -1], len(fake))
+    fake["r"] = np.where(flip == fake["side"], fake["r"], -fake["r"] - 2 * COST)
+    fake["side"] = flip
+    ftab = cells(fake, base_ev)
+    ok = lambda t: t[(t["判定"] == "◎ 合格候補") & (t["基準との差"] > 0)]  # noqa: E731
+    md = f"\n\n## 局面で分けた表 {uni}\n\n"
+    pct = lambda t: round(100 * len(ok(t)) / max(len(t), 1), 1)  # noqa: E731
+    md += f"マス目の数 {len(tab)}、◎かつ基準(同じ局面の全部の日)より上 {len(ok(tab))}個＝{pct(tab)}%。"
+    md += f"でたらめの組で同じことをすると マス目 {len(ftab)}、◎ {len(ok(ftab))}個＝{pct(ftab)}%（＝偶然でもこれくらい出る）。\n\n"
+    show = tab[(tab["判定"] != "× 優位性なし") & (tab["基準との差"] > 0)].sort_values("t値", ascending=False)
+    ex = tab[tab["形"].str.contains("ダブルトップ") & tab["局面"].str.contains("RSI70")]
+    show = pd.concat([show, ex]).drop_duplicates()
+    cols = list(show.columns)
+    md += "| " + " | ".join(cols) + " |\n|" + "---|" * len(cols) + "\n"
+    for _, row in show.fillna("").iterrows():
+        md += "| " + " | ".join(str(row[x]) for x in cols) + " |\n"
+    return md
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--universe", default="大型108")
@@ -351,7 +432,7 @@ def main() -> None:
     a = ap.parse_args()
     codes = prime_codes() if a.universe == "プライム" else UNIV[a.universe]
     print(f"対象 {a.universe}: {len(codes)}銘柄")
-    data = download(["1321.T"] + [f"{x}.T" for x in codes], a.period)
+    data = download(["1321.T", "^VIX"] + [f"{x}.T" for x in codes], a.period)
     bench = data.get("1321.T")
     if bench is None:
         raise SystemExit("1321が取れませんでした")
@@ -360,6 +441,8 @@ def main() -> None:
         b = data.get(f"{x}.T")
         if b is None or len(b) < 300:
             continue
+        REG.clear()
+        REG.update(regimes(b, bench, data.get("^VIX")))
         rows += outcomes(b, bench, signals(b), HOLDS)
         rows += outcomes(b, bench, ma_signals(b), MA_HOLDS)
         rows += baseline(b, bench, HOLDS + (60,))
@@ -388,6 +471,7 @@ def main() -> None:
     md += "| " + " | ".join(cols) + " |\n|" + "---|" * len(cols) + "\n"
     for _, row in df.fillna("").iterrows():
         md += "| " + " | ".join(str(row[x]) for x in cols) + " |\n"
+    md += regime_table(ev, a.universe)
     print(md)
     import os
     if os.environ.get("GITHUB_STEP_SUMMARY"):
