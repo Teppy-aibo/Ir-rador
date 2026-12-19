@@ -1,0 +1,69 @@
+"""Yahoo 1分足（直近約4週）をログに書き出すだけ（12/7 ユーザーの三角を機械で再現するための材料）。
+gzip→base64 を 'B64:' 行で出す。手元で読み直して使う。コミットはしない。"""
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as dt
+import gzip
+import io
+import time
+
+import pandas as pd
+
+AI8 = ["6857", "8035", "6920", "6146", "4062", "285A", "5801", "5803"]
+
+
+def dl1m(codes):
+    import yfinance as yf
+    res = {}
+    end = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    for w in range(5):
+        e = end - dt.timedelta(days=7 * w)
+        s = e - dt.timedelta(days=7)
+        df = None
+        for _ in range(3):
+            try:
+                df = yf.download([f"{c}.T" for c in codes], start=s.strftime("%Y-%m-%d"), end=e.strftime("%Y-%m-%d"),
+                                 interval="1m", progress=False, auto_adjust=False, group_by="ticker", threads=True)
+                break
+            except Exception as ex:  # noqa: BLE001
+                print("取得失敗", ex)
+                time.sleep(10)
+        if df is None or df.empty:
+            continue
+        for c in codes:
+            sym = f"{c}.T"
+            if sym not in df.columns.get_level_values(0):
+                continue
+            one = df[sym][["Open", "High", "Low", "Close", "Volume"]].dropna()
+            one = one[one["Close"] > 0]
+            if not one.empty:
+                res.setdefault(c, []).append(one)
+        time.sleep(2)
+    rows = []
+    for c, parts in res.items():
+        one = pd.concat(parts).sort_index()
+        one = one[~one.index.duplicated()]
+        one.index = one.index.tz_convert("Asia/Tokyo")
+        one = one[(one.index.strftime("%H:%M") >= "09:00") & (one.index.strftime("%H:%M") < "15:31")]
+        for ts, r in one.iterrows():
+            rows.append(f"{c},{ts:%Y%m%d},{ts:%H:%M},{r.Open:g},{r.High:g},{r.Low:g},{r.Close:g},{int(r.Volume)}")
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--universe", default="AI半導体")
+    ap.parse_args()
+    rows = dl1m(AI8 + ["1306", "9984", "8035"])
+    print("行数", len(rows))
+    raw = gzip.compress("\n".join(rows).encode())
+    b = base64.b64encode(raw).decode()
+    for i in range(0, len(b), 4000):
+        print("B64:" + b[i:i + 4000])
+    print("END")
+
+
+if __name__ == "__main__":
+    main()
