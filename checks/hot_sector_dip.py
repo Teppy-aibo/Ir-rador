@@ -13,6 +13,7 @@ GitHub Actions の「heavy-check」から手動で動かす。結果は Summary�
   入り = 合図の次の足の始値。損切り = 合図の足の安値（その足の値に触れたら安値で約定、下に始まったら始値）。
   出口 A = 引け（その日の最後の5分足の終値）。出口 B = 5分足の終値で25本線を割った足の終値（無ければ引け）。
   R = (出口−入り)÷(入り−損切り) − 往復コスト0.1%をRに直した分。損切り幅が値段の0.1%未満の合図は使わない。
+  出口 C（比べ）= 損切りなしで引けまで持つ（損切り幅が狭すぎる影響を除いた、押し目の後の素の値動き。平均%で見る）。
   見るもの: 回数・平均R・t値・勝率・平均%・前半/後半（日付で半分）の平均R。
 """
 
@@ -116,9 +117,9 @@ def trades_for_day(g: pd.DataFrame, judge: str, line: str = "sma") -> list[dict]
             break  # その日の最初の合図だけ使う（使えない合図でも1回と数える）
         risk = entry - stop
         out = {}
-        for mode in ("A", "B"):
+        for mode in ("A", "B", "C"):
             exit_px = None
-            for j in range(i + 1, len(g)):
+            for j in range(i + 1, len(g) if mode != "C" else i + 1):
                 if g.at[j, "open"] <= stop:
                     exit_px = g.at[j, "open"]
                     break
@@ -189,7 +190,7 @@ def main() -> None:
     rows = []
     for judge in ("10:00", "09:30"):
       for lname in [v[0] for v in LINES.values()]:
-        for mode, mname in (("A", "引けまで"), ("B", "25本線割れで降りる")):
+        for mode, mname in (("A", "引けまで"), ("B", "25本線割れで降りる"), ("C", "損切りなし引けまで")):
             base = tr[(tr["judge"] == judge) & (tr["mode"] == mode) & (tr["line"] == lname)]
             for gname, f in groups:
                 x = base[f(base)]
