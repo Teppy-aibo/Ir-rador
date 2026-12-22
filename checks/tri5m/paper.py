@@ -1,14 +1,14 @@
 """5分足の三角（tri2.py、12/22の版で固定）の前場の入りを紙で数える。実弾には使わない。
 使い方: python paper.py 1分足.csv 追記先.csv [YYYYMMDD]
 1分足.csv は code,date,time,open,high,low,close,volume（ヘッダーあり/なしどちらでも）。
-前場（12:00より前）の入りだけ。30分で降りる・引けまで の2通り、損切り=反対側の最後の山谷。手数料0.1%を引いた数字も出す。"""
+前場（12:00より前）の入りだけ。30分で降りる・引けまで の2通り、損切り=反対側の最後の山谷。手数料は0で数える（12/23 てっちゃん）。"""
 import os, sys
 import numpy as np, pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tri2
 
 CODES = ['6857', '8035', '6920', '6146', '4062', '285A', '5801', '5803', '7011', '8802']
-COST = 0.1
+COST = 0.0  # 12/23 てっちゃん「国内株の手数料は0で考えていい」
 
 
 def tmin(t): return int(t[:2]) * 60 + int(t[3:])
@@ -52,8 +52,8 @@ def day_rows(df, code, d):
                         損切り幅pct=round(abs(px - st) / px * 100, 2),
                         上の線=f"{e['上の辺'][0]} {e['上の辺'][1]:g}→{e['上の辺'][2]} {e['上の辺'][3]:g}",
                         下の線=f"{e['下の辺'][0]} {e['下の辺'][1]:g}→{e['下の辺'][2]} {e['下の辺'][3]:g}",
-                        三十分pct=round(r30, 2), 三十分の終わり方=k30, 三十分_手数料後pct=round(r30 - COST, 2),
-                        引けまでpct=round(rc, 2), 引けの終わり方=kc, 引けまで_手数料後pct=round(rc - COST, 2)))
+                        三十分pct=round(r30, 2), 三十分の終わり方=k30,
+                        引けまでpct=round(rc, 2), 引けの終わり方=kc))
     return out
 
 
@@ -71,9 +71,9 @@ def main():
     new.to_csv(dst, index=False)
     print(d, len(rows), '件を追記')
     for r in rows: print(r)
-    if len(new) and '三十分_手数料後pct' in new:
-        x = new['三十分_手数料後pct'].astype(float)
-        print(f"累計 {len(x)}回 30分(手数料後) 平均{x.mean():+.2f}% 勝率{(x > 0).mean():.0%}")
+    if len(new) and '三十分pct' in new:
+        x = new['三十分pct'].astype(float)
+        print(f"累計 {len(x)}回 30分 平均{x.mean():+.2f}% 勝率{(x > 0).mean():.0%}")
 
 
 if __name__ == '__main__':
