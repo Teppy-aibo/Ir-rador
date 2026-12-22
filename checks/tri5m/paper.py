@@ -49,7 +49,7 @@ def day_rows(df, code, d):
             return (s * (seg.c.iloc[-1] - px) / px * 100, '時間') if len(seg) else (0.0, '-')
         r30, k30 = go(30); rc, kc = go(None)
         out.append(dict(日=d, 銘柄=code, 入り=e['入り'], 向き='買' if s > 0 else '売', 入り値=px, 損切り=st,
-                        損切り幅pct=round(abs(px - st) / px * 100, 2),
+                        損切り幅pct=round(abs(px - st) / px * 100, 2), 頂点までの幅比=round(e['幅比'], 2), 線の急さ=round(max(abs(e['su']), abs(e['sl'])), 3),
                         上の線=f"{e['上の辺'][0]} {e['上の辺'][1]:g}→{e['上の辺'][2]} {e['上の辺'][3]:g}",
                         下の線=f"{e['下の辺'][0]} {e['下の辺'][1]:g}→{e['下の辺'][2]} {e['下の辺'][3]:g}",
                         三十分pct=round(r30, 2), 三十分の終わり方=k30,

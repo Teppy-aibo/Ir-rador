@@ -42,7 +42,7 @@ def scan(T,H,L,C,thr,p=P,open_end=False):
             if side:
                 ev.append(dict(入り=T[j],向き=side,入り値=C[j],損切り=(L[l[1]] if side>0 else H[u[1]]),
                     上の辺=(T[u[0]],H[u[0]],T[u[1]],H[u[1]]),下の辺=(T[l[0]],L[l[0]],T[l[1]],L[l[1]]),
-                    線=(u[0],H[u[0]],u[1],H[u[1]],l[0],L[l[0]],l[1],L[l[1]]),j=j))
+                    線=(u[0],H[u[0]],u[1],H[u[1]],l[0],L[l[0]],l[1],L[l[1]]),j=j,幅比=(up(j)-lo(j))/w0,su=u[3]/thr,sl=l[3]/thr,thr=thr,長さ=j-st))
                 back=False
                 if p['fail']:
                     for q in range(j+1,min(j+1+p['fail'],n)):
