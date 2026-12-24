@@ -14,13 +14,19 @@ import pandas as pd
 AI8 = ["6857", "8035", "6920", "6146", "4062", "285A", "5801", "5803"]
 
 
-def dl1m(codes):
+# 場中ライブ用（12/24）: 業種の代表。今日と前日の2日だけ取る（速い）
+SECTOR = ["7203", "7267", "7201", "8306", "8316", "8604", "8058", "8001", "6758", "6501",
+          "8801", "8802", "7011", "7013", "6857", "8035", "285A", "4062", "5803", "9984",
+          "9432", "9101", "4502", "9983", "5401", "1605", "9201", "1306"]
+
+
+def dl1m(codes, weeks=5):
     import yfinance as yf
     res = {}
     end = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
-    for w in range(5):
+    for w in range(weeks):
         e = end - dt.timedelta(days=7 * w)
-        s = e - dt.timedelta(days=7)
+        s = e - dt.timedelta(days=7 if weeks > 1 else 5)
         df = None
         for _ in range(3):
             try:
@@ -55,8 +61,11 @@ def dl1m(codes):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--universe", default="AI半導体")
-    ap.parse_args()
-    rows = dl1m(AI8 + ["1306", "9984", "7011", "8802"])
+    a = ap.parse_args()
+    if a.universe == "大型108":  # 場中ライブ: 業種の代表・直近数日だけ
+        rows = dl1m(SECTOR, weeks=1)
+    else:
+        rows = dl1m(AI8 + ["1306", "9984", "7011", "8802"])
     print("行数", len(rows))
     raw = gzip.compress("\n".join(rows).encode())
     b = base64.b64encode(raw).decode()
