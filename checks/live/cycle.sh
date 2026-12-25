@@ -3,7 +3,7 @@
 set -e; mkdir -p /tmp/live
 R=teppy-aibo/ir-rador
 before=$(gh api "repos/$R/actions/workflows/heavy-check.yml/runs?per_page=1" --jq '.workflow_runs[0].id')
-gh api -X POST repos/$R/actions/workflows/heavy-check.yml/dispatches -f ref=claude/project-thread-rblxgs -f 'inputs[check]=dump1m' -f 'inputs[universe]=大型108'
+gh api -X POST repos/$R/actions/workflows/heavy-check.yml/dispatches -f ref=${REF:-claude/project-thread-rblxgs} -f 'inputs[check]=dump1m' -f 'inputs[universe]=大型108'
 for i in $(seq 1 20); do sleep 6; id=$(gh api "repos/$R/actions/workflows/heavy-check.yml/runs?per_page=1" --jq '.workflow_runs[0].id'); [ "$id" != "$before" ] && break; done
 for i in $(seq 1 40); do sleep 6; st=$(gh api repos/$R/actions/runs/$id --jq .status); [ "$st" = completed ] && break; done
 J=$(gh api repos/$R/actions/runs/$id/jobs --jq '.jobs[0].id')

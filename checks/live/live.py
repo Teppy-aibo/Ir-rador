@@ -11,7 +11,9 @@ S=[('7203','自動車','トヨタ'),('7267','自動車','ホンダ'),('7201','�
 ('6758','電機','ソニーG'),('6501','電機','日立'),('7011','防衛','三菱重工'),('7013','防衛','IHI'),
 ('8801','不動産','三井不'),('8802','不動産','三菱地所'),('9432','通信','NTT'),('9984','通信','SBG'),
 ('4502','医薬','武田'),('9983','小売','ファストリ'),('5803','電線','フジクラ'),('1306','指数','TOPIX連動'),
-('6857','半導体','アドテスト'),('8035','半導体','東エレク'),('285A','半導体','キオクシア'),('4062','半導体','イビデン')]
+('6857','半導体','アドテスト'),('8035','半導体','東エレク'),('285A','半導体','キオクシア'),('4062','半導体','イビデン'),
+('6330','レアアース','東洋エンジ'),('4082','レアアース','第一稀元素'),('2768','レアアース','双日'),('6269','レアアース','三井海洋'),
+('5713','レアアース','住友鉱'),('5711','レアアース','三菱マテ')]
 NAME={c:f"{n}［{k}］" for c,k,n in S}; ORDER=[c for c,_,_ in S]
 df=pd.read_csv(sys.argv[1],header=None,names=['code','d','t','o','h','l','c','v'],dtype={'code':str,'d':str})
 out=sys.argv[2]; today=df.d.max()
@@ -35,7 +37,7 @@ def edge(X,idx,k,sign,thr,C,H,L):
             if sign>0 and (np.any(C[xs]>f(xs)+P['tolc']*thr) or np.any(H[xs]>f(xs)+P['tolw']*thr)): continue
             return a,b,f
     return None
-fig,axs=plt.subplots(7,4,figsize=(16,24)); lines=[]
+NR=-(-len(S)//4); fig,axs=plt.subplots(NR,4,figsize=(16,24*NR/7)); lines=[]
 last_t=''
 for ax,code in zip(axs.flat,ORDER):
     g=df[(df.code==code)&(df.d==today)]
@@ -70,6 +72,7 @@ for ax,code in zip(axs.flat,ORDER):
     ticks=[i for i,t in enumerate(T) if t.endswith(':00') or t.endswith(':30')]
     ax.set_xticks(ticks); ax.set_xticklabels([T[i] for i in ticks],fontsize=7); ax.tick_params(axis='y',labelsize=7)
     ax.set_xlim(-1,max(n+3,20)); ax.set_title(title+("　★三角" if u and l else ""),fontsize=10); ax.grid(alpha=0.2)
+for ax in axs.flat[len(ORDER):]: ax.axis('off')
 fig.suptitle(f"{today[4:6]}/{today[6:]} 5分足（約15分遅れ・最後の足 {last_t}）　橙=上の辺　水色=下の辺　灰=抜けた三角",fontsize=12)
 fig.tight_layout(rect=(0,0,1,0.98)); fig.savefig(out,dpi=80); plt.close(fig)
 print("LAST",last_t)
