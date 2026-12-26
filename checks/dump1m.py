@@ -59,12 +59,36 @@ def dl1m(codes, weeks=5):
     return rows
 
 
+def dl5m(codes):
+    import yfinance as yf
+    df = yf.download([f"{c}.T" for c in codes], period="60d", interval="5m", progress=False,
+                     auto_adjust=False, group_by="ticker", threads=True)
+    rows = []
+    for c in codes:
+        sym = f"{c}.T"
+        if df is None or df.empty or sym not in df.columns.get_level_values(0):
+            continue
+        one = df[sym][["Open", "High", "Low", "Close", "Volume"]].dropna()
+        one = one[one["Close"] > 0]
+        one.index = one.index.tz_convert("Asia/Tokyo")
+        for ts, r in one.iterrows():
+            rows.append(f"{c},{ts:%Y%m%d},{ts:%H:%M},{r.Open:g},{r.High:g},{r.Low:g},{r.Close:g},{int(r.Volume)}")
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--universe", default="AI半導体")
     a = ap.parse_args()
     if a.universe == "大型108":  # 場中ライブ: 業種の代表・直近数日だけ
         rows = dl1m(SECTOR, weeks=1)
+    elif a.universe == "プライム":  # 週末の検証(12/26): 業種の代表34銘柄の1分足(約30日)＋5分足(60日)
+        rows = dl1m(SECTOR, weeks=5)
+        r5 = dl5m(SECTOR)
+        print("5分足の行数", len(r5))
+        b5 = base64.b64encode(gzip.compress("\n".join(r5).encode())).decode()
+        for i in range(0, len(b5), 4000):
+            print("B5:" + b5[i:i + 4000])
     else:
         rows = dl1m(AI8 + ["1306", "9984", "7011", "8802"])
     print("行数", len(rows))
