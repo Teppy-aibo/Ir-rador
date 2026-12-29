@@ -23,6 +23,18 @@ END = pd.Timestamp("2026-12-29")
 P1, P2 = END - pd.DateOffset(years=2), END - pd.DateOffset(years=1)
 
 
+LIM = [(100, 30), (200, 50), (500, 80), (700, 100), (1000, 150), (1500, 300), (2000, 400), (3000, 500), (5000, 700),
+       (7000, 1000), (10000, 1500), (15000, 3000), (20000, 4000), (30000, 5000), (50000, 7000), (70000, 10000),
+       (100000, 15000), (150000, 30000), (200000, 40000), (300000, 50000), (500000, 70000), (700000, 100000),
+       (1000000, 150000)]
+
+
+def limit_up(prev, close):
+    """前日終値から値幅制限を出し、終値がストップ高（の1%以内）か。引けで買えない（比例配分）ので外して測る。"""
+    w = next((w for p, w in LIM if prev < p), 300000)
+    return close >= prev + w * 0.99
+
+
 def period(d):
     return "直近1年" if d >= P2 else ("1〜2年前" if d >= P1 else "2年より前")
 
@@ -49,7 +61,7 @@ def events_daily(data):
             ret = (c[k] / c[k - 1] - 1) * 100
             if ret < 10 or ret > 60 or v[k] < 2 * v[k - 1] or c[k] * v[k] < 5e8:
                 continue
-            rows.append(dict(code=s[:-2], d=idx[k], ret=ret, pos=c[k] / h[k], yang=c[k] > o[k],
+            rows.append(dict(code=s[:-2], d=idx[k], ret=ret, pos=c[k] / h[k], yang=c[k] > o[k], su=limit_up(c[k - 1], c[k]),
                              寄り=(o[k + 1] / c[k] - 1) * 100 - COST))
     return pd.DataFrame(rows)
 
@@ -75,7 +87,7 @@ def events_60m(data):
             ret = (t["close"] / p["close"] - 1) * 100
             if ret < 10 or ret > 60 or t["vol"] < 2 * p["vol"] or t["close"] * t["vol"] < 5e8:
                 continue
-            rows.append(dict(code=s[:-2], d=t["d"], ret=ret, pos=t["close"] / t["high"], late=t["late"],
+            rows.append(dict(code=s[:-2], d=t["d"], ret=ret, pos=t["close"] / t["high"], late=t["late"], su=limit_up(p["close"], t["close"]),
                              寄り=(nx["open"] / t["close"] - 1) * 100 - COST))
     return pd.DataFrame(rows)
 
@@ -111,6 +123,10 @@ def main():
              "陽線・終値≥高値97%（前の「全部」に近い）": ev["yang"] & (ev["pos"] >= 0.97),
              "①高値引け 終値≥高値99%": ev["pos"] >= 0.99,
              "①高値引け 終値≥高値99.5%": ev["pos"] >= 0.995,
+             "S高引け（引けで買えない）": ev["su"],
+             "S高を除く 基準": ~ev["su"],
+             "S高を除く ①高値引け99%": ~ev["su"] & (ev["pos"] >= 0.99),
+             "S高を除く ①高値引け99.5%": ~ev["su"] & (ev["pos"] >= 0.995),
              "比べる: 終値<高値97%": ev["pos"] < 0.97,
              "比べる: 終値<高値93%（押した）": ev["pos"] < 0.93}
         md.append(f"### 日足（{len(dd)}銘柄、{ev['d'].min().date()}〜{ev['d'].max().date()}）\n\n"
@@ -126,6 +142,8 @@ def main():
     if not eh.empty:
         eh["per"] = eh["d"].map(period)
         eh.to_csv(OUT / "close_buy2_60m.csv", index=False)
+        md.append(f"60分足のS高引け {int(eh['su'].sum())}件を除いて測る（引けで買えないため）\n")
+        eh = eh[~eh["su"]].copy()
         q1, q2 = eh["late"].quantile([1 / 3, 2 / 3])
         g = {"基準": pd.Series(True, index=eh.index),
              f"②引け前の出来高 少ない（<{q1:.0%}）": eh["late"] < q1,
@@ -136,7 +154,7 @@ def main():
              "①高値引け99%×②少ない": (eh["pos"] >= 0.99) & (eh["late"] < q1)}
         md.append(f"### 60分足（{len(hd)}銘柄、{eh['d'].min().date()}〜{eh['d'].max().date()}）"
                   f" 引け前の出来高の割合 中央値 {eh['late'].median():.0%}\n\n"
-                  + table(eh, g, ["1〜2年前", "直近1年"]) + "\n")
+                  + table(eh, g, ["2年より前", "1〜2年前", "直近1年"]) + "\n")
     text = "\n".join(md)
     print(text)
     p = os.environ.get("GITHUB_STEP_SUMMARY")
