@@ -6,7 +6,7 @@
 信号（その銘柄の状態）
   多さ  : 合計 0.5%未満=なし / 0.5〜3% / 3%以上
   増減  : 5営業日の差 +0.5pt以上=増 / -0.5pt以下=減(買い戻し) / それ以外=横ばい
-出口: 入った日の寄り→引け（デイ）、5営業日後の終値、20営業日後の終値。TOPIX(1306)との差も出す（下げ相場の分を除く）。
+出口: 入った日の寄り→引け（デイ）、5営業日後の終値、20営業日後の終値。同じ日の103銘柄の平均との差で比べる（相場全体の分を除く）。
 期間: 2年より前 / 1〜2年前 / 直近1年。t値は日ごとの平均で出す。手数料0（国内株）。
 注意: 今もJPXに報告が出ている銘柄だけで取ったので、上場廃止・空売りが消えた銘柄は抜ける（生き残りの偏り）。
 """
@@ -68,14 +68,18 @@ def main():
     a = pd.concat(rows).dropna(subset=["oc", "r5", "r20"])
     a["lvl"] = np.select([a.tot < 0.5, a.tot < 3], ["なし", "0.5〜3%"], "3%以上")
     a["chg"] = np.select([a.d5 >= 0.5, a.d5 <= -0.5], ["増", "減(買い戻し)"], "横ばい")
-    for k, t in [("x_oc", "toc"), ("x5", "t5"), ("x20", "t20")]:
-        base = {"x_oc": "oc", "x5": "r5", "x20": "r20"}[k]; a[k] = a[base] - a[t]
+    # 分割などの値の飛び（yfinanceの未調整）を外す
+    bad = (a.oc.abs() > 30) | (a.r5.abs() > 60) | (a.r20.abs() > 100)
+    print("値の飛びで外した件数", int(bad.sum())); a = a[~bad].copy()
+    # TOPIX(1306)は分割の飛びがあるので使わず、同じ日の103銘柄の平均との差にする（基準=0）
+    for k, base in [("x_oc", "oc"), ("x5", "r5"), ("x20", "r20")]:
+        a[k] = a[base] - a.groupby("d")[base].transform("mean")
     a["per"] = a.d.map(period)
     DAYN.update({d: i for i, d in enumerate(sorted(a.d.unique()))})
     out = []
     def add(name, g):
         r = {"信号": name, "件数": len(g), "日数": g.d.nunique()}
-        for col, lab, h in [("oc", "当日寄→引", 1), ("x5", "5日 TOPIX比", 5), ("x20", "20日 TOPIX比", 20)]:
+        for col, lab, h in [("oc", "当日寄→引", 1), ("x_oc", "当日 平均比", 1), ("x5", "5日 平均比", 5), ("x20", "20日 平均比", 20)]:
             t, _ = tstat(g[col], g.d, h); r[lab] = round(g[col].mean(), 3); r[lab + " t"] = round(t, 2)
         for per in ["2年より前", "1〜2年前", "直近1年"]:
             gg = g[g.per == per]; r[f"20日 {per}"] = round(gg.x20.mean(), 2) if len(gg) else None
