@@ -27,8 +27,11 @@ def totals(ev: pd.DataFrame, days: pd.DatetimeIndex) -> pd.Series:
     s = pd.Series(vals); s.index = pd.to_datetime(s.index)
     return s.reindex(days.union(s.index)).ffill().reindex(days).fillna(0.0)
 
-def tstat(x: pd.Series, d: pd.Series):
-    m = x.groupby(d).mean()
+DAYN: dict = {}
+def tstat(x: pd.Series, d: pd.Series, h: int = 1):
+    """日ごとの平均で t値。h日持つ出口は重なりで t が膨らむので、h日おきの日だけで数える。"""
+    keep = d.map(DAYN) % h == 0
+    m = x[keep].groupby(d[keep]).mean()
     if len(m) < 3: return float("nan"), len(m)
     return m.mean() / (m.std(ddof=1) / math.sqrt(len(m))), len(m)
 
@@ -68,11 +71,12 @@ def main():
     for k, t in [("x_oc", "toc"), ("x5", "t5"), ("x20", "t20")]:
         base = {"x_oc": "oc", "x5": "r5", "x20": "r20"}[k]; a[k] = a[base] - a[t]
     a["per"] = a.d.map(period)
+    DAYN.update({d: i for i, d in enumerate(sorted(a.d.unique()))})
     out = []
     def add(name, g):
         r = {"信号": name, "件数": len(g), "日数": g.d.nunique()}
-        for col, lab in [("oc", "当日寄→引"), ("x5", "5日 TOPIX比"), ("x20", "20日 TOPIX比")]:
-            t, _ = tstat(g[col], g.d); r[lab] = round(g[col].mean(), 3); r[lab + " t"] = round(t, 2)
+        for col, lab, h in [("oc", "当日寄→引", 1), ("x5", "5日 TOPIX比", 5), ("x20", "20日 TOPIX比", 20)]:
+            t, _ = tstat(g[col], g.d, h); r[lab] = round(g[col].mean(), 3); r[lab + " t"] = round(t, 2)
         for per in ["2年より前", "1〜2年前", "直近1年"]:
             gg = g[g.per == per]; r[f"20日 {per}"] = round(gg.x20.mean(), 2) if len(gg) else None
         r["20日 最悪"] = round(g.x20.min(), 1); out.append(r)
